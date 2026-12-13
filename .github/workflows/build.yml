@@ -1,0 +1,65 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ "**" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: 'stable'
+          cache: true
+
+      - name: Generate Android platform files and clean test folder
+        run: |
+          flutter create --platforms=android --org com.bashar.mediadownloader .
+          rm -rf test
+
+      - name: Configure Android permissions and app name
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+
+          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest_path.read_text(encoding="utf-8")
+
+          permissions = [
+              '<uses-permission android:name="android.permission.INTERNET"/>',
+              '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>',
+          ]
+          for perm in permissions:
+              if perm not in content:
+                  content = content.replace("<manifest ", "<manifest
+    ", 1) if "<manifest " in content else content
+                  content = content.replace("<application", f"{perm}
+    <application", 1)
+
+          content = content.replace('android:label="bashar_media_downloader"', 'android:label="BASHAR Downloader"')
+          manifest_path.write_text(content, encoding="utf-8")
+          EOF
+
+      - name: Install dependencies and build APK
+        run: |
+          flutter pub get
+          flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bashar-video-downloader-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
